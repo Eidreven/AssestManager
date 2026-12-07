@@ -136,7 +136,10 @@ export default function Navbar({ user }: NavbarProps) {
     router.refresh()
   }
 
-  const links = NAV_LINKS.filter(l => !l.adminOnly || user.role === 'admin' || user.role === 'superadmin')
+  const links = NAV_LINKS.flatMap(link => link.href === '/requests'
+    ? [link, { ...link, href: '/it-tickets', label: 'IT Tickets' }]
+    : [link]
+  ).filter(l => !l.adminOnly || user.role === 'admin' || user.role === 'superadmin')
 
   return (
     <>

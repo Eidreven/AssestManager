@@ -10,6 +10,11 @@ const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password', '/api/aut
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // Ticket portal has its own account and access-code session checks.
+  if (pathname === '/it-help' || pathname === '/api/it-portal' || pathname.startsWith('/api/it-portal/')) {
+    return NextResponse.next()
+  }
+
   // Allow public paths
   if (PUBLIC_PATHS.some(p => pathname.startsWith(p))) {
     return NextResponse.next()

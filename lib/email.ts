@@ -555,3 +555,17 @@ export async function sendHandoverCollectedReceipt(params: {
   `
   await sendMail(toEmail, `Devices collected — ${sessionTitle}`, baseTemplate('Devices Collected', body))
 }
+
+export async function sendTicketNotification(params: {
+  id: number; requesterName: string; requesterEmail: string; assigneeEmail?: string
+  asset: string; priority: string; event: string; message: string; staffReply?: boolean
+}): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY) return false
+  const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!))
+  const p = params
+  const body = `<table width="100%">${row('Ticket', `#${p.id}`)}${row('Staff member', escape(p.requesterName))}${row('Email', escape(p.requesterEmail))}${row('Device', escape(p.asset))}${row('Urgency', escape(p.priority === 'medium' ? 'Normal' : p.priority))}</table><p style="white-space:pre-wrap;font-size:16px;color:#111827;">${escape(p.message)}</p><p style="color:#6b7280;">Open IT Tickets in MPS Assets, or use the IT Help QR link to view the conversation.</p>`
+  const recipients = new Set([...ADMIN_EMAILS, ...(p.assigneeEmail ? [p.assigneeEmail] : []), ...(!p.staffReply ? [p.requesterEmail] : [])])
+  const results = await Promise.all(Array.from(recipients).map(to => resend.emails.send({ from: FROM, to, subject: `[IT #${p.id}] ${p.event}`, html: baseTemplate(escape(p.event),body) })))
+  for (const result of results) if (result.error) console.error('Ticket notification delivery error:', result.error)
+  return results.every(result => !result.error)
+}

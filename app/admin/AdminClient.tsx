@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, FormEvent, useRef } from 'react'
+import TicketPortalSettings from '@/components/TicketPortalSettings'
 
 interface Location { id: number; name: string; description: string | null }
 interface User { id: number; name: string; email: string; role: string; must_change_password?: number; created_at: string }
@@ -265,6 +266,7 @@ export default function AdminPage({ isSuperAdmin }: Props) {
     <div>
       <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
         <h1 className="text-2xl font-bold text-gray-900">Admin Settings</h1>
+        <TicketPortalSettings />
 
         {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>}
         {success && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">{success}</div>}
