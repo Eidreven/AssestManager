@@ -41,6 +41,9 @@ const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password', '/api/aut
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // Resend authenticates this endpoint with signed webhook headers.
+  if (pathname === '/api/webhooks/resend') return NextResponse.next()
+
   // Ticket portal has its own account and access-code session checks.
   if (pathname === '/it-help' || pathname === '/api/it-portal' || pathname.startsWith('/api/it-portal/')) {
     return NextResponse.next()

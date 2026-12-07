@@ -14,6 +14,9 @@ export async function ticketDb() {
     `CREATE TABLE IF NOT EXISTS it_tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL, description TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'medium', status TEXT NOT NULL DEFAULT 'new', assigned_to_id INTEGER REFERENCES users(id) ON DELETE SET NULL, maintenance_job_id INTEGER REFERENCES maintenance_jobs(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT)`,
     `CREATE TABLE IF NOT EXISTS ticket_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL REFERENCES it_tickets(id) ON DELETE CASCADE, sender_id INTEGER REFERENCES users(id) ON DELETE SET NULL, sender_name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'message', body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
     `CREATE TABLE IF NOT EXISTS ticket_login_attempts (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 1, window_start TEXT NOT NULL DEFAULT (datetime('now')))`,
+    `CREATE TABLE IF NOT EXISTS ticket_email_routes (token TEXT PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES it_tickets(id) ON DELETE CASCADE, recipient_email TEXT NOT NULL, UNIQUE(ticket_id,recipient_email))`,
+    `CREATE TABLE IF NOT EXISTS ticket_inbound_emails (email_id TEXT PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE, ticket_id INTEGER NOT NULL REFERENCES it_tickets(id) ON DELETE CASCADE, notification_json TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+    `CREATE TABLE IF NOT EXISTS ticket_email_deliveries (idempotency_key TEXT PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES it_tickets(id) ON DELETE CASCADE, recipient_email TEXT NOT NULL, sent_at TEXT NOT NULL DEFAULT (datetime('now')))`,
     `CREATE INDEX IF NOT EXISTS idx_ticket_requester ON it_tickets(requester_id)`,
     `CREATE INDEX IF NOT EXISTS idx_ticket_assigned ON it_tickets(assigned_to_id)`,
     `CREATE INDEX IF NOT EXISTS idx_ticket_messages ON ticket_messages(ticket_id, id)`,
@@ -93,7 +96,7 @@ export const ticketSelect = `SELECT t.*, u.name AS requester_name,u.email AS req
 export async function getTicket(id: number) {
   return (await (await ticketDb()).execute({ sql: `${ticketSelect} WHERE t.id=?`, args: [id] })).rows[0]
 }
-export async function addMessage(tx: Transaction, ticketId: number, userId: number, name: string, body: string, kind = 'message') {
+export async function addMessage(tx: Transaction, ticketId: number, userId: number | null, name: string, body: string, kind = 'message') {
   await tx.execute({ sql: 'INSERT INTO ticket_messages(ticket_id,sender_id,sender_name,body,kind) VALUES(?,?,?,?,?)', args: [ticketId,userId,name,body,kind] })
   await tx.execute({ sql: `UPDATE it_tickets SET updated_at=datetime('now') WHERE id=?`, args: [ticketId] })
 }

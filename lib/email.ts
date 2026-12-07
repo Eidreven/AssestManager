@@ -1,4 +1,6 @@
 import { Resend } from 'resend'
+import { adminNotificationEmails, mailbox, ticketEmailRepliesEnabled, ticketReplyAddress } from './ticket-email-routing'
+import { hash, ticketDb } from './tickets'
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'shamikararavindu@gmail.com'
 const ADMIN_EMAIL_2 = process.env.ADMIN_EMAIL_2 ?? 'ravindu.shamikara@education.nt.gov.au'
@@ -559,15 +561,29 @@ export async function sendHandoverCollectedReceipt(params: {
 export async function sendTicketNotification(params: {
   id: number; requesterName: string; requesterEmail: string; assigneeEmail?: string
   asset: string; priority: string; event: string; message: string; staffReply?: boolean
+  excludeEmail?: string; notificationId?: string; inReplyTo?: string
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) return false
   const resend = new Resend(apiKey)
   const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!))
   const p = params
-  const body = `<table width="100%">${row('Ticket', `#${p.id}`)}${row('Staff member', escape(p.requesterName))}${row('Email', escape(p.requesterEmail))}${row('Device', escape(p.asset))}${row('Urgency', escape(p.priority === 'medium' ? 'Normal' : p.priority))}</table><p style="white-space:pre-wrap;font-size:16px;color:#111827;">${escape(p.message)}</p><p style="color:#6b7280;">Open IT Tickets in MPS Assets, or use the IT Help QR link to view the conversation.</p>`
-  const recipients = new Set([...ADMIN_EMAILS, ...(p.assigneeEmail ? [p.assigneeEmail] : []), ...(!p.staffReply ? [p.requesterEmail] : [])])
-  const results = await Promise.all(Array.from(recipients).map(to => resend.emails.send({ from: FROM, to, subject: `[IT #${p.id}] ${p.event}`, html: baseTemplate(escape(p.event),body) })))
+  const repliesEnabled = ticketEmailRepliesEnabled()
+  const footer = repliesEnabled ? 'Reply to this email to add a message to this ticket. You can also use the IT Help portal.' : 'Open IT Tickets in MPS School Asset Register, or use the IT Help QR link to view the conversation.'
+  const body = `<table width="100%">${row('Ticket', `#${p.id}`)}${row('Staff member', escape(p.requesterName))}${row('Email', escape(p.requesterEmail))}${row('Device', escape(p.asset))}${row('Urgency', escape(p.priority === 'medium' ? 'Normal' : p.priority))}</table><p style="white-space:pre-wrap;font-size:16px;color:#111827;">${escape(p.message)}</p><p style="color:#6b7280;">${footer}</p>`
+  const recipients = new Set([...adminNotificationEmails(), ...(p.assigneeEmail ? [p.assigneeEmail] : []), ...(!p.staffReply ? [p.requesterEmail] : [])].map(mailbox).filter((email): email is string => Boolean(email) && email !== p.excludeEmail?.toLowerCase()))
+  const results = await Promise.all(Array.from(recipients).map(async to => {
+    const idempotencyKey = p.notificationId ? `ticket-${p.notificationId}-${hash(to).slice(0,24)}` : undefined
+    const deliveryDb = idempotencyKey ? await ticketDb() : null
+    if (deliveryDb && idempotencyKey) {
+      const sent = await deliveryDb.execute({ sql: 'SELECT idempotency_key FROM ticket_email_deliveries WHERE idempotency_key=?', args: [idempotencyKey] })
+      if (sent.rows.length) return { error: null }
+    }
+    const replyTo = repliesEnabled ? await ticketReplyAddress(p.id,to) : undefined
+    const result = await resend.emails.send({ from: FROM, to, replyTo, subject: `[IT #${p.id}] ${p.event}`, html: baseTemplate(escape(p.event),body), headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All', ...(p.inReplyTo ? { 'In-Reply-To': p.inReplyTo, References: p.inReplyTo } : {}) } }, idempotencyKey ? { idempotencyKey } : undefined)
+    if (!result.error && deliveryDb && idempotencyKey) await deliveryDb.execute({ sql: 'INSERT OR IGNORE INTO ticket_email_deliveries(idempotency_key,ticket_id,recipient_email) VALUES(?,?,?)', args: [idempotencyKey,p.id,to] })
+    return result
+  }))
   for (const result of results) if (result.error) console.error('Ticket notification delivery error:', result.error)
   return results.every(result => !result.error)
 }
