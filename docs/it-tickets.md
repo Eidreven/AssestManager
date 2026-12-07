@@ -9,6 +9,8 @@ Uses the existing Turso database and Resend configuration. No cron or additional
 3. Download the QR code. Its destination is `/it-help` on the current deployment.
 4. Staff select an existing account and enter the shared code.
 
+Existing printed device QR codes keep their original `/scan/:id` URLs. The staff option on those pages uses the same account picker, shared access code, and saved portal session. After sign-in, the existing device request form and `/api/requests` workflow continue unchanged, including maintenance approval. Visitor reporting remains available. Signing out of a device QR page ends only the portal session, not the main admin login.
+
 ## Sessions
 
 Portal cookies contain random tokens; only token hashes are stored in the database. Portal sessions cannot access the main application's login or admin privileges. Every portal request checks the token against the current code version. Saving a code invalidates all portal sessions, even when the same code is saved again. Staff can sign out or change accounts themselves.

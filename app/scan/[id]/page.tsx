@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { db } from '@/lib/db'
-import { getAuthFromCookies } from '@/lib/auth'
+import { portalUser } from '@/lib/tickets'
 import { notFound } from 'next/navigation'
 import ScanForm from './ScanForm'
 
@@ -9,8 +9,7 @@ export default async function ScanPage({ params }: { params: { id: string } }) {
   const asset = await db.getAssetById(Number(params.id))
   if (!asset) notFound()
 
-  const auth = getAuthFromCookies()
-  const loggedInUser = auth ? { name: auth.name, email: auth.email } : null
+  const loggedInUser = await portalUser()
 
   const emoji =
     asset.type.toLowerCase().includes('ipad') ? '📱'

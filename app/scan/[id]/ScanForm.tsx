@@ -1,14 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import PortalSignIn from '@/components/PortalSignIn'
 
 interface Props {
   assetId: number
   loggedInUser: { name: string; email: string } | null
 }
 
-type Step = 'who' | 'what' | 'how-urgent' | 'your-details' | 'description' | 'done'
+type Step = 'who' | 'staff-login' | 'what' | 'how-urgent' | 'your-details' | 'description' | 'done'
 
 const WHAT_OPTIONS = [
   {
@@ -41,8 +41,8 @@ const URGENCY_OPTIONS = [
   { value: 'urgent', icon: '🔴', label: 'Very urgent',  sub: 'Needs attention now' },
 ]
 
-export default function ScanForm({ assetId, loggedInUser }: Props) {
-  const pathname = usePathname()
+export default function ScanForm({ assetId, loggedInUser: initialLoggedInUser }: Props) {
+  const [loggedInUser,setLoggedInUser] = useState(initialLoggedInUser)
 
   const [step, setStep] = useState<Step>(loggedInUser ? 'what' : 'who')
   const [isGuest, setIsGuest] = useState(false)
@@ -56,6 +56,16 @@ export default function ScanForm({ assetId, loggedInUser }: Props) {
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!initialLoggedInUser) return
+    // Renew the existing portal cookie when staff revisit a printed device QR.
+    fetch('/api/it-portal', { cache: 'no-store' }).then(res => {
+      if (res.status === 401) {
+        setLoggedInUser(null); setName(''); setEmail(''); setStep('who')
+      }
+    }).catch(() => {})
+  },[initialLoggedInUser])
 
   const totalSteps = loggedInUser ? 4 : 5
   const stepNum = loggedInUser
@@ -129,19 +139,29 @@ export default function ScanForm({ assetId, loggedInUser }: Props) {
     )
   }
 
+  if (step === 'staff-login') {
+    return <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-4">
+      <h2 className="text-lg font-bold text-gray-900">Staff Sign In</h2>
+      <PortalSignIn onCancel={() => setStep('who')} onSignedIn={account => {
+        setLoggedInUser(account); setName(account.name); setEmail(account.email)
+        setIsGuest(false); setError(''); setStep('what')
+      }}/>
+    </div>
+  }
+
   // Who are you?
   if (step === 'who') {
     return (
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
         <h2 className="text-lg font-bold text-gray-900 text-center">Who are you?</h2>
         <button
-          onClick={() => { window.location.href = `/login?returnUrl=${encodeURIComponent(pathname)}` }}
+          onClick={() => setStep('staff-login')}
           className="w-full flex items-center gap-3 p-4 border-2 border-blue-200 bg-blue-50 rounded-xl active:bg-blue-100 transition-colors text-left"
         >
           <span className="text-3xl shrink-0">👩‍🏫</span>
           <div>
             <p className="text-base font-bold text-gray-900">I work at this school</p>
-            <p className="text-xs text-gray-500 mt-0.5">Sign in with your school email</p>
+            <p className="text-xs text-gray-500 mt-0.5">Choose your account and enter the staff access code</p>
           </div>
         </button>
         <button
@@ -169,15 +189,23 @@ export default function ScanForm({ assetId, loggedInUser }: Props) {
               <p className="text-sm text-green-700 font-medium">👋 Hello, {loggedInUser.name}</p>
               <button
                 onClick={async () => {
-                  await fetch('/api/auth/logout', { method: 'POST' })
-                  window.location.reload()
+                  setError('')
+                  try {
+                    const res = await fetch('/api/it-portal/logout', { method: 'POST' })
+                    if (!res.ok) throw new Error('Could not sign out. Please try again.')
+                    setLoggedInUser(null); setName(''); setEmail(''); setPhone('')
+                    setWhat(''); setUrgency(''); setDescription(''); setIsGuest(false); setStep('who')
+                  } catch {
+                    setError('Could not sign out. Please check your connection and try again.')
+                  }
                 }}
-                className="text-xs text-gray-400 hover:text-gray-600 underline ml-3 whitespace-nowrap"
+                className="text-xs text-gray-500 hover:text-gray-700 underline ml-3 min-h-12 whitespace-nowrap"
               >
                 Sign out
               </button>
             </div>
           )}
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <h2 className="text-lg font-bold text-gray-900">What do you need?</h2>
           <div className="space-y-2">
             {WHAT_OPTIONS.map(opt => (
