@@ -1,6 +1,7 @@
 'use client'
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import styles from './TicketWorkspace.module.css'
 
 interface User { id: number; name: string; email: string }
 interface Device { id: number; name: string; asset_tag: string; set_name: string | null }
@@ -18,6 +19,7 @@ export default function TicketWorkspace({ portal = false, onSignOut }: { portal?
   const [detail,setDetail] = useState<Detail | null>(null)
   const [selectedId,setSelectedId] = useState<number | null>(null)
   const selectedRef = useRef<number | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const [creating,setCreating] = useState(false)
   const [archive,setArchive] = useState(false)
   const [filter,setFilter] = useState('all')
@@ -31,6 +33,13 @@ export default function TicketWorkspace({ portal = false, onSignOut }: { portal?
   const [note,setNote] = useState('')
   const [status,setStatus] = useState('in_progress')
   const [assignee,setAssignee] = useState('')
+
+  useEffect(() => {
+    if ((creating || detail) && window.matchMedia('(max-width: 1279px)').matches) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      headingRef.current?.focus({ preventScroll: true })
+    }
+  },[creating,detail?.ticket.id])
 
   const request = useCallback(async (path: string, body?: unknown) => {
     const res = await fetch(base+path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -79,10 +88,10 @@ export default function TicketWorkspace({ portal = false, onSignOut }: { portal?
   }
   if (!overview) return <div className="py-8" role="status">{error || 'Loading your IT tickets...'}</div>
   const tickets = overview.tickets.filter(t => filter === 'all' || t.status === filter || (filter === 'mine' && t.assigned_to_id === overview.user.id))
-  return <div className="space-y-5 min-w-0">
+  return <div className={`${styles.surface} space-y-5`}>
     <header className="flex flex-wrap justify-between items-start gap-4">
       <div className="min-w-0"><h1 className="text-2xl font-bold text-gray-900">{portal ? 'IT Help' : 'IT Tickets'}</h1><p className="text-gray-600 mt-1 break-words">{overview.user.name}</p>{portal && <p className="text-sm text-gray-500 break-all">{overview.user.email}</p>}</div>
-      <div className="flex gap-2 flex-wrap">{portal && <button className="btn-secondary min-h-11" onClick={onSignOut}>Sign Out / Change Account</button>}<button className="btn-primary min-h-11" disabled={busy} onClick={() => { setCreating(true); setSelectedId(null); selectedRef.current=null; setDetail(null); setError(''); setNotice('') }}>New Ticket</button></div>
+      <div className="grid grid-cols-1 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap">{portal && <button className="btn-secondary min-h-11" onClick={onSignOut}>Sign Out / Change Account</button>}<button className="btn-primary min-h-11 order-first sm:order-none" disabled={busy || creating} onClick={() => { setCreating(true); setSelectedId(null); selectedRef.current=null; setDetail(null); setError(''); setNotice('') }}>New Ticket</button></div>
     </header>
     {error && <p role="alert" className="p-3 bg-red-50 text-red-800 rounded-md border border-red-200">{error}</p>}
     {notice && <p role="status" className="p-3 bg-green-50 text-green-800 rounded-md border border-green-200">{notice}</p>}
@@ -90,7 +99,7 @@ export default function TicketWorkspace({ portal = false, onSignOut }: { portal?
       <section className={`${selectedId || creating ? 'hidden xl:block' : ''} min-w-0`} aria-label="Ticket list">
         <div className="flex flex-wrap items-center gap-3 pb-3">
           <label className="flex-1 text-sm">Status<select className="input mt-1" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All tickets</option>{!portal && <option value="mine">Assigned to me</option>}{Object.entries(labels).slice(0,4).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          {overview.admin && <label className="flex gap-2 text-sm items-center"><input type="checkbox" checked={archive} onChange={e => { setArchive(e.target.checked); selectedRef.current=null; setSelectedId(null); setDetail(null) }}/>Archive</label>}
+          {overview.admin && <label className="flex gap-2 text-sm items-center min-h-12 px-2 cursor-pointer"><input type="checkbox" checked={archive} onChange={e => { setArchive(e.target.checked); selectedRef.current=null; setSelectedId(null); setDetail(null) }}/>Archive</label>}
         </div>
         <div className="border-y border-gray-200 divide-y divide-gray-200">
           {tickets.length === 0 && <p className="py-6 text-gray-500">No tickets here.</p>}
@@ -103,17 +112,17 @@ export default function TicketWorkspace({ portal = false, onSignOut }: { portal?
       <section className="min-w-0" aria-label="Ticket details">
         {(selectedId || creating) && <button className="btn-secondary mb-4 xl:hidden min-h-11" onClick={() => { selectedRef.current=null; setSelectedId(null); setDetail(null); setCreating(false) }}>Back to Tickets</button>}
         {creating ? <form onSubmit={create} className="space-y-5">
-          <h2 className="text-xl font-semibold">New IT Ticket</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">New IT Ticket</h2>
           <div><label className="label" htmlFor="ticket-device">What do you need help with?</label><select id="ticket-device" className="input min-h-12 text-base" value={assetId} onChange={e => setAssetId(e.target.value)}><option value="">General IT Issue</option>{overview.assets.map(a => <option key={a.id} value={a.id}>{a.asset_tag} - {a.name}{a.set_name ? ` (${a.set_name})` : ''}</option>)}</select></div>
           <div><label className="label" htmlFor="ticket-description">Tell us what happened</label><textarea id="ticket-description" className="input text-base resize-y" rows={5} required maxLength={5000} value={description} onChange={e => setDescription(e.target.value)} /></div>
           <fieldset><legend className="label">How urgent is it?</legend><div className="grid grid-cols-3 gap-2">{['low','medium','urgent'].map(p => <label key={p} className={`flex items-center justify-center gap-2 min-h-12 p-2 border rounded-md cursor-pointer ${priority===p?'border-blue-700 bg-blue-50 text-blue-900':'border-gray-300'}`}><input type="radio" name="priority" value={p} checked={priority===p} onChange={() => setPriority(p)}/>{labels[p]}</label>)}</div></fieldset>
           <button className="btn-primary min-h-12 w-full sm:w-auto" disabled={busy}>{busy?'Sending...':'Send Ticket'}</button>
         </form> : detail ? <div className="space-y-5">
-          <div className="border-b border-gray-200 pb-4 space-y-2"><div className="flex flex-wrap gap-2 items-center"><h2 className="text-xl font-semibold">Ticket #{detail.ticket.id}</h2><span className={`badge ${statusColors[detail.ticket.status]}`}>{labels[detail.ticket.status]}</span><span className="badge bg-gray-100 text-gray-700">{labels[detail.ticket.priority]}</span></div><p className="break-words">{detail.ticket.asset_tag ? `${detail.ticket.asset_tag} - ${detail.ticket.asset_name}` : 'General IT Issue'}</p><p className="text-sm text-gray-500 break-words">{detail.ticket.requester_name} · {detail.ticket.assigned_name ? `Assigned to ${detail.ticket.assigned_name}` : 'Waiting for IT assignment'}</p>{detail.ticket.maintenance_job_id && <p className="text-sm text-blue-700">Maintenance job #{detail.ticket.maintenance_job_id}{!portal && <> · <a className="underline" href="/maintenance">Open Maintenance</a></>}</p>}</div>
-          {detail.canAssign && <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); act('assign',{ assigned_to_id: Number(assignee) }) }}><label className="flex-1 min-w-0"><span className="label">Assign to IT person</span><select className="input min-h-11" required value={assignee} onChange={e => setAssignee(e.target.value)}><option value="">Select person</option>{overview.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><button className="btn-secondary min-h-11" disabled={busy || detail.ticket.status==='closed'}>Assign</button></form>}
+          <div className="border-b border-gray-200 pb-4 space-y-2"><div className="flex flex-wrap gap-2 items-center"><h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">Ticket #{detail.ticket.id}</h2><span className={`badge ${statusColors[detail.ticket.status]}`}>{labels[detail.ticket.status]}</span><span className="badge bg-gray-100 text-gray-700">{labels[detail.ticket.priority]}</span></div><p className="break-words">{detail.ticket.asset_tag ? `${detail.ticket.asset_tag} - ${detail.ticket.asset_name}` : 'General IT Issue'}</p><p className="text-sm text-gray-500 break-words">{detail.ticket.requester_name} · {detail.ticket.assigned_name ? `Assigned to ${detail.ticket.assigned_name}` : 'Waiting for IT assignment'}</p>{detail.ticket.maintenance_job_id && <p className="text-sm text-blue-700">Maintenance job #{detail.ticket.maintenance_job_id}{!portal && <> · <a className="inline-flex items-center min-h-11 underline" href="/maintenance">Open Maintenance</a></>}</p>}</div>
+          {detail.canAssign && <form className="flex flex-col sm:flex-row sm:items-end gap-2" onSubmit={e => { e.preventDefault(); act('assign',{ assigned_to_id: Number(assignee) }) }}><label className="flex-1 min-w-0"><span className="label">Assign to IT person</span><select className="input min-h-11" required value={assignee} onChange={e => setAssignee(e.target.value)}><option value="">Select person</option>{overview.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><button className="btn-secondary min-h-11" disabled={busy || detail.ticket.status==='closed'}>Assign</button></form>}
           <div className="space-y-4" aria-label="Conversation" aria-live="polite">{detail.messages.map(m => <article key={m.id} className={m.kind==='event'?'border-l-2 border-amber-400 pl-3 py-2':'border-l-2 border-blue-200 pl-3 py-2'}><p className="text-sm font-semibold break-words">{m.sender_name} <span className="font-normal text-xs text-gray-500">{date(m.created_at)}</span></p><p className="whitespace-pre-wrap break-words mt-1 leading-relaxed">{m.body}</p></article>)}</div>
-          {detail.ticket.status !== 'closed' && <form onSubmit={e => { e.preventDefault(); act('reply',{ message: reply }) }} className="space-y-2"><label htmlFor="ticket-reply" className="label">Your reply</label><textarea id="ticket-reply" className="input text-base resize-y" rows={3} required maxLength={5000} value={reply} onChange={e => setReply(e.target.value)}/><button className="btn-primary min-h-11" disabled={busy || !reply.trim()}>Send Reply</button></form>}
-          {detail.canManage && <div className="border-t border-gray-200 pt-5 space-y-4"><form onSubmit={e => { e.preventDefault(); act('status',{ status, note }) }} className="space-y-3"><label className="block"><span className="label">Ticket status</span><select className="input min-h-11" value={status} onChange={e => setStatus(e.target.value)}><option value="in_progress">In Progress / Resume</option><option value="on_hold">On Hold</option><option value="closed">Closed</option></select></label><label className="block"><span className="label">Status note</span><textarea className="input" rows={2} required maxLength={5000} value={note} onChange={e => setNote(e.target.value)}/></label><button className="btn-secondary min-h-11" disabled={busy}>Update Status</button></form>{detail.ticket.asset_id && !detail.ticket.maintenance_job_id && detail.ticket.status!=='closed' && <button className="btn-warning min-h-11" disabled={busy} onClick={() => { if (confirm('Move this device into maintenance? Its previous allocation will be saved for its return.')) act('maintenance',{}) }}>Convert to Maintenance</button>}</div>}
+          {detail.ticket.status !== 'closed' && <form onSubmit={e => { e.preventDefault(); act('reply',{ message: reply }) }} className="space-y-2"><label htmlFor="ticket-reply" className="label">Your reply</label><textarea id="ticket-reply" className="input text-base resize-y" rows={3} required maxLength={5000} value={reply} onChange={e => setReply(e.target.value)}/><button className="btn-primary min-h-11 w-full sm:w-auto" disabled={busy || !reply.trim()}>Send Reply</button></form>}
+          {detail.canManage && <div className="border-t border-gray-200 pt-5 space-y-4"><form onSubmit={e => { e.preventDefault(); act('status',{ status, note }) }} className="space-y-3"><label className="block"><span className="label">Ticket status</span><select className="input min-h-11" value={status} onChange={e => setStatus(e.target.value)}><option value="in_progress">In Progress / Resume</option><option value="on_hold">On Hold</option><option value="closed">Closed</option></select></label><label className="block"><span className="label">Status note</span><textarea className="input" rows={2} required maxLength={5000} value={note} onChange={e => setNote(e.target.value)}/></label><button className="btn-secondary min-h-11 w-full sm:w-auto" disabled={busy}>Update Status</button></form>{detail.ticket.asset_id && !detail.ticket.maintenance_job_id && detail.ticket.status!=='closed' && <button className="btn-warning min-h-11 w-full sm:w-auto" disabled={busy} onClick={() => { if (confirm('Move this device into maintenance? Its previous allocation will be saved for its return.')) act('maintenance',{}) }}>Convert to Maintenance</button>}</div>}
         </div> : <p className="py-8 text-gray-500">{selectedId?'Loading conversation...':'Select a ticket or create a new one.'}</p>}
       </section>
     </div>
